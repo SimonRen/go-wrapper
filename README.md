@@ -13,6 +13,13 @@ to create the wrappers you want.
 go run github.com/simonren/go-wrapper@latest ai,gpt,ego,sg
 ```
 
+If you manage Go with mise, you can select the latest stable Go toolchain
+for a single invocation.
+
+```sh
+mise exec go@latest -- go run github.com/simonren/go-wrapper@latest ai,gpt,ego,sg
+```
+
 This writes four independent executables to `~/.local/bin`. Keep that directory
 on your `PATH`. To keep the installer as well, use these commands.
 
