@@ -49,6 +49,7 @@ func TestConflicts(t *testing.T) {
 
 func TestWrappers(t *testing.T) {
 	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "config"))
 	tool := filepath.Join(dir, "go-wrapper")
 	if out, err := exec.Command("go", "build", "-o", tool, ".").CombinedOutput(); err != nil {
 		t.Fatalf("build: %v: %s", err, out)
@@ -113,6 +114,42 @@ func TestWrappers(t *testing.T) {
 		cmd := command(arg)
 		if err := cmd.Run(); err == nil || cmd.ProcessState.ExitCode() != code {
 			t.Errorf("running %q: %v, expected %d", arg, err, code)
+		}
+	}
+}
+
+func TestCommandEnvironment(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	t.Setenv("TEST_MODE", "original")
+	configDir := filepath.Join(dir, "go-wrapper")
+	if err := os.Mkdir(configDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(configDir, "go-ai.json")
+	if err := os.WriteFile(path, []byte(`{"sh":{"TEST_MODE":"foreground"}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ wrapper, command, want string }{
+		{"go-ai", "sh", "foreground"},
+		{"go-ai", "/bin/sh", "foreground"},
+		{"go-ai", "/bin/bash", "original"},
+		{"go-jp", "/bin/sh", "original"},
+	} {
+		cmd := exec.Command(tc.command, "-c", `printf %s "$TEST_MODE"`)
+		if err := configureCommand(tc.wrapper, cmd); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := cmd.Output(); err != nil || string(out) != tc.want {
+			t.Errorf("%s %s got %q, %v", tc.wrapper, tc.command, out, err)
+		}
+	}
+	for _, data := range []string{`{`, `{"sh":{"bad=key":"value"}}`} {
+		if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := configureCommand("go-ai", exec.Command("sh")); err == nil {
+			t.Errorf("accepted invalid configuration %q", data)
 		}
 	}
 }

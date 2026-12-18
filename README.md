@@ -40,6 +40,33 @@ leaves other commands alone. It refuses to overwrite unrelated files unless
 you pass `-force`, and always refuses symlinks. To uninstall a wrapper,
 delete its executable.
 
+## Keep a command in the foreground
+
+Some CLIs delegate work to a shared daemon. When the daemon owns the network
+request, Surge may attribute it to that daemon even though the terminal
+client was launched by a wrapper. Use the CLI's foreground or standalone
+mode when available.
+
+For example, to keep `go-ai claude` out of Claude Code's background
+supervisor, put this in `~/.config/go-wrapper/go-ai.json`.
+
+```json
+{
+  "claude": {
+    "CLAUDE_CODE_DISABLE_AGENT_VIEW": "1"
+  }
+}
+```
+
+This turns off [Agent View and background sessions](https://code.claude.com/docs/en/agent-view)
+for new launches of `go-ai claude`. Existing sessions keep their original
+settings. Other wrappers and commands such as `go-ai curl` are unaffected.
+
+Each wrapper reads its own JSON file. The top-level keys are executable
+basenames and the nested keys set environment variables for that command
+and its children. If `XDG_CONFIG_HOME` is an absolute path it replaces
+`~/.config`. A malformed file stops the wrapper with exit code 125.
+
 ## Configure Surge
 
 In Surge Mac 6.13 or later, add rules like these above broader matches in

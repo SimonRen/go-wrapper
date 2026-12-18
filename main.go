@@ -3,6 +3,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -42,6 +43,10 @@ func run(name string, args []string) int {
 
 	// Stay alive as the responsible process until the command exits.
 	cmd := exec.Command(args[0], args[1:]...)
+	if err := configureCommand(name, cmd); err != nil {
+		fmt.Fprintf(os.Stderr, "%s: %v\n", name, err)
+		return 125
+	}
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	signals := make(chan os.Signal, 4)
 	signal.Notify(signals, syscall.SIGHUP, syscall.SIGINT, syscall.SIGQUIT, syscall.SIGTERM)
@@ -74,4 +79,41 @@ func run(name string, args []string) int {
 			return 125
 		}
 	}
+}
+
+// Apply environment overrides only to the requested wrapper and command.
+// Ignore the working directory so a project can't supply launch settings.
+func configureCommand(wrapper string, cmd *exec.Cmd) error {
+	dir := os.Getenv("XDG_CONFIG_HOME")
+	if !filepath.IsAbs(dir) {
+		home := os.Getenv("HOME")
+		if !filepath.IsAbs(home) {
+			return nil
+		}
+		dir = filepath.Join(home, ".config")
+	}
+	path := filepath.Join(dir, "go-wrapper", wrapper+".json")
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var commands map[string]map[string]string
+	if err := json.Unmarshal(data, &commands); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	overrides := commands[filepath.Base(cmd.Args[0])]
+	if len(overrides) == 0 {
+		return nil
+	}
+	cmd.Env = os.Environ()
+	for key, value := range overrides {
+		if key == "" || strings.ContainsAny(key, "=\x00") || strings.ContainsRune(value, 0) {
+			return fmt.Errorf("%s: invalid environment entry %q", path, key)
+		}
+		cmd.Env = append(cmd.Env, key+"="+value)
+	}
+	return nil
 }
